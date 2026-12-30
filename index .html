@@ -1,0 +1,1723 @@
+<!DOCTYPE html>
+<html lang="ku" dir="rtl" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مارکێتی گۆران | Goran Market POS</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Noto Sans Arabic', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                            800: '#1e40af',
+                            900: '#1e3a8a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- Chart.js for Analytics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- HTML5 QRCode for Camera Barcode Scanning -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .dark ::-webkit-scrollbar-thumb { background: #475569; }
+        
+        /* Thermal Receipt 80mm Print Styling */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #thermal-receipt-area, #thermal-receipt-area * {
+                visibility: visible;
+            }
+            #thermal-receipt-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 80mm !important;
+                padding: 4mm !important;
+                margin: 0 !important;
+                background: #fff !important;
+                color: #000 !important;
+                font-size: 12px !important;
+                line-height: 1.4 !important;
+                box-shadow: none !important;
+                border: none !important;
+            }
+            @page {
+                size: 80mm auto;
+                margin: 0;
+            }
+        }
+        
+        .fade-in { animation: fadeIn 0.2s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased overflow-x-hidden transition-colors duration-200">
+
+    <!-- Login / Auth Overlay -->
+    <div id="auth-modal" class="fixed inset-0 z-50 hidden bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800 text-center">
+            <div class="w-16 h-16 bg-blue-600 text-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-blue-500/30">
+                <i class="fa-solid fa-store text-2xl"></i>
+            </div>
+            <h2 class="text-2xl font-bold mb-1" data-i18n="brandName">مارکێتی گۆران</h2>
+            <p class="text-slate-500 dark:text-slate-400 text-sm mb-6" data-i18n="loginSubtitle">چوونەژوورەوە بۆ هاوکاری ئۆنلاین</p>
+            
+            <div class="space-y-3">
+                <button onclick="app.loginWithGoogle()" class="w-full py-3 px-4 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-3 font-semibold transition">
+                    <i class="fa-brands fa-google text-red-500 text-lg"></i>
+                    <span data-i18n="loginGoogle">چوونەژوورەوە بە Gmail (Google)</span>
+                </button>
+                <button onclick="app.loginWithFacebook()" class="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center gap-3 font-semibold transition shadow-md">
+                    <i class="fa-brands fa-facebook text-lg"></i>
+                    <span data-i18n="loginFacebook">چوونەژوورەوە بە Facebook</span>
+                </button>
+                <div class="relative my-4">
+                    <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-slate-200 dark:border-slate-800"></div></div>
+                    <div class="relative flex justify-center text-xs uppercase"><span class="bg-white dark:bg-slate-900 px-2 text-slate-400" data-i18n="or">یان</span></div>
+                </div>
+                <button onclick="app.closeAuthModal()" class="w-full py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium text-sm transition" data-i18n="continueGuest">
+                    بەردەوام بوون وەک بەکارهێنەر
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Toast / Notification -->
+    <div id="toast-container" class="fixed bottom-5 left-5 right-5 sm:left-auto sm:right-5 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Camera Barcode Scanner Modal -->
+    <div id="camera-modal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-700">
+            <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <h3 class="font-bold text-lg flex items-center gap-2">
+                    <i class="fa-solid fa-camera text-blue-600"></i>
+                    <span data-i18n="scanBarcodeCamera">سکانی بارکۆد بە کامێرا</span>
+                </h3>
+                <button onclick="app.stopCameraScanner()" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-red-100 hover:text-red-600 flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-4 bg-black">
+                <div id="reader" class="w-full rounded-xl overflow-hidden bg-slate-900 min-h-[280px]"></div>
+                <p id="camera-status" class="text-center text-slate-300 text-xs mt-3" data-i18n="pointCameraHint">بارکۆدەکە لەبەردەم کامێراکە دابنێ...</p>
+            </div>
+            <div class="p-3 bg-slate-50 dark:bg-slate-900 flex justify-end">
+                <button onclick="app.stopCameraScanner()" class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 font-semibold text-sm" data-i18n="close">داخستن</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sale Detail Modal -->
+    <div id="sale-detail-modal" class="fixed inset-0 z-50 hidden bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/50">
+                <h3 class="font-bold text-lg" id="sale-detail-title">وردەکاری فرۆشتن</h3>
+                <button onclick="app.closeSaleDetail()" class="w-8 h-8 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-4 max-h-[60vh] overflow-y-auto" id="sale-detail-body"></div>
+            <div class="p-4 border-t border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
+                <span class="font-bold text-lg" id="sale-detail-total"></span>
+                <button onclick="app.reprintSelectedSale()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm flex items-center gap-2">
+                    <i class="fa-solid fa-print"></i>
+                    <span data-i18n="printReceipt">چاپکردنی وەسڵ</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Full-Width Landscape Shell -->
+    <div class="flex h-screen w-full overflow-hidden">
+        
+        <!-- Sidebar Navigation (Desktop) -->
+        <aside id="sidebar" class="w-64 bg-white dark:bg-slate-900 border-l dark:border-slate-800 border-slate-200 flex-shrink-0 flex flex-col justify-between transition-all duration-300 z-40 fixed md:static inset-y-0 right-0 md:right-auto transform translate-x-full md:translate-x-0 shadow-xl md:shadow-none">
+            <div class="flex flex-col h-full">
+                <!-- Brand Logo -->
+                <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-md">
+                            <i class="fa-solid fa-store text-lg"></i>
+                        </div>
+                        <div>
+                            <h1 class="font-extrabold text-base leading-tight" data-i18n="brandName">مارکێتی گۆران</h1>
+                            <p class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                <span id="sync-status-label" data-i18n="onlineSync">ئۆنلاین • ئامادە</span>
+                            </p>
+                        </div>
+                    </div>
+                    <button onclick="app.toggleMobileSidebar()" class="md:hidden text-slate-500 hover:text-slate-800 dark:hover:text-white">
+                        <i class="fa-solid fa-xmark text-xl"></i>
+                    </button>
+                </div>
+
+                <!-- Navigation Menu -->
+                <nav class="flex-1 overflow-y-auto p-3 space-y-1.5">
+                    <button onclick="app.switchTab('pos')" data-tab="pos" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
+                        <i class="fa-solid fa-cash-register w-5 text-center text-base"></i>
+                        <span data-i18n="navPos">فرۆشتن و کاشێر</span>
+                    </button>
+                    <button onclick="app.switchTab('products')" data-tab="products" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <i class="fa-solid fa-box-open w-5 text-center text-base"></i>
+                        <span data-i18n="navProducts">داخڵکردنی کاڵا</span>
+                    </button>
+                    <button onclick="app.switchTab('warehouse')" data-tab="warehouse" class="nav-btn w-full flex items-center justify-between px-4 py-3 rounded-xl font-semibold text-sm transition text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid fa-warehouse w-5 text-center text-base"></i>
+                            <span data-i18n="navWarehouse">کۆگا و کارتۆنەکان</span>
+                        </div>
+                        <span id="low-stock-badge" class="hidden px-2 py-0.5 text-[11px] font-bold bg-red-500 text-white rounded-full">0</span>
+                    </button>
+                    <button onclick="app.switchTab('sales')" data-tab="sales" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <i class="fa-solid fa-receipt w-5 text-center text-base"></i>
+                        <span data-i18n="navSales">مێژووی فرۆشتن</span>
+                    </button>
+                    <button onclick="app.switchTab('staff')" data-tab="staff" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <i class="fa-solid fa-users w-5 text-center text-base"></i>
+                        <span data-i18n="navStaff">ستاف و شەفتەکان</span>
+                    </button>
+                    <button onclick="app.switchTab('analytics')" data-tab="analytics" class="nav-btn w-full flex items-center justify-between px-4 py-3 rounded-xl font-semibold text-sm transition text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid fa-chart-line w-5 text-center text-base"></i>
+                            <span data-i18n="navAnalytics">داهات و داتا</span>
+                        </div>
+                        <i class="fa-solid fa-lock text-xs text-amber-500"></i>
+                    </button>
+                    <button onclick="app.switchTab('settings')" data-tab="settings" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <i class="fa-solid fa-gear w-5 text-center text-base"></i>
+                        <span data-i18n="navSettings">ڕێکخستنەکان</span>
+                    </button>
+                </nav>
+
+                <!-- Active Staff Footer -->
+                <div class="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50">
+                    <div class="flex items-center gap-3 p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                        <div class="w-9 h-9 rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
+                            <i class="fa-solid fa-user"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-xs text-slate-400" data-i18n="activeCashier">کاشێری ئێستا</p>
+                            <p id="sidebar-active-staff" class="text-xs font-bold truncate">گۆران</p>
+                        </div>
+                        <button onclick="app.openAuthModal()" title="Account" class="text-slate-400 hover:text-blue-600 p-1">
+                            <i class="fa-solid fa-right-to-bracket"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <div class="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+            
+            <!-- Top Header Bar -->
+            <header class="h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 flex items-center justify-between flex-shrink-0 z-30">
+                <div class="flex items-center gap-3">
+                    <button onclick="app.toggleMobileSidebar()" class="md:hidden w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
+                        <i class="fa-solid fa-bars text-lg"></i>
+                    </button>
+                    <h2 id="page-title" class="text-lg sm:text-xl font-extrabold text-slate-800 dark:text-white truncate" data-i18n="navPos">فرۆشتن و کاشێر</h2>
+                </div>
+
+                <!-- Header Controls: Clock, Language Toggle, Dark Mode -->
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <!-- Real-time Clock -->
+                    <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
+                        <i class="fa-regular fa-clock text-blue-600"></i>
+                        <span id="live-clock" dir="ltr">00:00:00</span>
+                    </div>
+
+                    <!-- One-Click Language Toggle -->
+                    <button onclick="app.toggleLanguage()" class="px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 text-blue-700 dark:text-blue-300 text-xs sm:text-sm font-bold flex items-center gap-2 transition border border-blue-200 dark:border-blue-800">
+                        <i class="fa-solid fa-language text-base"></i>
+                        <span id="lang-toggle-label">English</span>
+                    </button>
+
+                    <!-- Dark Mode Toggle -->
+                    <button onclick="app.toggleDarkMode()" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-amber-400 transition">
+                        <i id="theme-icon" class="fa-solid fa-moon text-base"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Scrollable Page Content -->
+            <main class="flex-1 overflow-y-auto p-3 sm:p-5 bg-slate-100 dark:bg-slate-950">
+
+                <!-- =========================================================
+                     TAB 1: POS / فرۆشتن و کاشێر
+                ========================================================== -->
+                <section id="tab-pos" class="tab-content fade-in h-full flex flex-col lg:flex-row gap-4">
+                    
+                    <!-- Left/Top Controls: Barcode Scanner + Quick Loose Items -->
+                    <div class="w-full lg:w-5/12 flex flex-col gap-4">
+                        <!-- Scanner Box -->
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200 dark:border-slate-800">
+                            <label class="block text-sm font-bold mb-2 flex items-center justify-between">
+                                <span data-i18n="scanBarcodeLabel">سکانی بارکۆد یان ناوی کاڵا</span>
+                                <span class="text-xs font-normal text-slate-400" data-i18n="usbScannerHint">پشتیوانی سکانی دەستی</span>
+                            </label>
+                            <div class="flex gap-2">
+                                <div class="relative flex-1">
+                                    <i class="fa-solid fa-barcode absolute top-1/2 -translate-y-1/2 right-3 text-slate-400"></i>
+                                    <input type="text" id="pos-barcode-input" autofocus
+                                        onkeydown="if(event.key==='Enter') app.handlePosBarcodeEnter()"
+                                        placeholder="بارکۆد لێرە لێبدە..."
+                                        class="w-full pl-3 pr-10 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-blue-500 outline-none font-semibold text-base">
+                                </div>
+                                <button onclick="app.handlePosBarcodeEnter()" class="px-4 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold transition shadow-sm">
+                                    <i class="fa-solid fa-plus"></i>
+                                </button>
+                                <button onclick="app.openCameraScanner('pos')" title="Camera Scanner" class="px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition shadow-sm flex items-center gap-2">
+                                    <i class="fa-solid fa-camera text-lg"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Quick Loose Items (بابەتی فەل / بێ بارکۆد) -->
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200 dark:border-slate-800">
+                            <div class="flex items-center justify-between mb-3">
+                                <h3 class="font-bold text-sm flex items-center gap-2">
+                                    <i class="fa-solid fa-bolt text-amber-500"></i>
+                                    <span data-i18n="looseItemsTitle">بابەتی فەل (بێ بارکۆد)</span>
+                                </h3>
+                                <span class="text-xs text-slate-400" data-i18n="quickAddHint">کلیک بکە بۆ زیادکردن</span>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-2 gap-3" id="quick-loose-grid">
+                                <!-- Rendered by JS: £1, £2, £3, £4 -->
+                            </div>
+                        </div>
+
+                        <!-- Custom Loose Item Input -->
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200 dark:border-slate-800">
+                            <h3 class="font-bold text-sm mb-3" data-i18n="customItemTitle">زیادکردنی بابەتی دەستی</h3>
+                            <div class="grid grid-cols-2 gap-2">
+                                <input type="text" id="custom-item-name" placeholder="ناوی بابەت (ئیختیاری)" class="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm outline-none">
+                                <input type="number" step="0.01" id="custom-item-price" placeholder="نرخ (£)" class="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm outline-none font-bold">
+                            </div>
+                            <button onclick="app.addCustomLooseItem()" class="mt-2 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold text-sm transition">
+                                <i class="fa-solid fa-plus ml-1"></i>
+                                <span data-i18n="addToCart">زیادکردن بۆ سەبەتە</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Right/Main Cart Table (Empty initially as requested) -->
+                    <div class="w-full lg:w-7/12 flex flex-col bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden min-h-[450px]">
+                        <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/50">
+                            <h3 class="font-extrabold text-base flex items-center gap-2">
+                                <i class="fa-solid fa-cart-shopping text-blue-600"></i>
+                                <span data-i18n="currentReceipt">وەسڵی ئێستا</span>
+                                <span id="cart-count-badge" class="px-2 py-0.5 text-xs bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200 rounded-full">0</span>
+                            </h3>
+                            <div class="flex items-center gap-2">
+                                <input type="text" id="pos-customer-name" placeholder="ناوی کڕیار (نموونە: بابان)" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold outline-none w-44">
+                                <button onclick="app.clearCart()" class="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 dark:bg-red-900/20 dark:hover:bg-red-900/40 text-xs font-bold transition">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Cart Table -->
+                        <div class="flex-1 overflow-y-auto">
+                            <table class="w-full text-sm">
+                                <thead class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs uppercase sticky top-0">
+                                    <tr>
+                                        <th class="py-3 px-4 text-start" data-i18n="colItemName">ناوی کاڵا</th>
+                                        <th class="py-3 px-2 text-center" data-i18n="colQty">ژمارە</th>
+                                        <th class="py-3 px-3 text-center" data-i18n="colPrice">نرخ</th>
+                                        <th class="py-3 px-4 text-center" data-i18n="colTotal">کۆ</th>
+                                        <th class="py-3 px-2 text-center w-10"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="pos-cart-body" class="divide-y divide-slate-100 dark:divide-slate-800">
+                                    <!-- Empty initially -->
+                                </tbody>
+                            </table>
+                            <div id="pos-empty-state" class="flex flex-col items-center justify-center py-16 text-slate-400">
+                                <i class="fa-solid fa-barcode text-5xl mb-3 opacity-30"></i>
+                                <p class="font-bold text-sm" data-i18n="emptyCartTitle">سەبەتەکە بەتاڵە</p>
+                                <p class="text-xs mt-1" data-i18n="emptyCartSubtitle">بارکۆدی کاڵاکان لێبدە یان لە بابەتی فەل هەڵبژێرە</p>
+                            </div>
+                        </div>
+
+                        <!-- Cart Totals & Action Buttons -->
+                        <div class="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <span class="text-slate-600 dark:text-slate-300 font-bold text-lg" data-i18n="grandTotal">کۆی گشتی:</span>
+                                <span id="pos-grand-total" class="text-3xl font-extrabold text-blue-600 dark:text-blue-400" dir="ltr">£0.00</span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <button onclick="app.completeSale(false)" class="py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-base shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 transition">
+                                    <i class="fa-solid fa-check-circle text-lg"></i>
+                                    <span data-i18n="completeSale">تەواوکردنی فرۆشتن</span>
+                                </button>
+                                <button onclick="app.completeSale(true)" class="py-3.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-base shadow-lg shadow-blue-600/20 flex items-center justify-center gap-2 transition">
+                                    <i class="fa-solid fa-print text-lg"></i>
+                                    <span data-i18n="completeAndPrint">تەواوکردن و پرینت (80mm)</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- =========================================================
+                     TAB 2: PRODUCTS / داخڵکردنی کاڵا
+                ========================================================== -->
+                <section id="tab-products" class="tab-content hidden fade-in space-y-4">
+                    <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-200 dark:border-slate-800">
+                        <h3 class="font-extrabold text-lg mb-4 flex items-center gap-2">
+                            <i class="fa-solid fa-circle-plus text-blue-600"></i>
+                            <span id="product-form-title" data-i18n="addProductTitle">داخڵکردنی کاڵای نوێ</span>
+                        </h3>
+                        <form id="product-form" onsubmit="app.saveProduct(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                            <input type="hidden" id="prod-edit-id">
+                            <div>
+                                <label class="block text-xs font-bold mb-1" data-i18n="prodName">ناوی کاڵا</label>
+                                <input type="text" id="prod-name" required placeholder="نموونە: کۆکا کۆلا" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold mb-1" data-i18n="prodBarcode">بارکۆد</label>
+                                <div class="flex gap-1.5">
+                                    <input type="text" id="prod-barcode" required placeholder="123456789" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                                    <button type="button" onclick="app.openCameraScanner('product')" class="px-3 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700">
+                                        <i class="fa-solid fa-camera"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold mb-1" data-i18n="prodSellPrice">نرخی فرۆشتن</label>
+                                <input type="number" step="0.01" id="prod-price" required placeholder="0.00" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold mb-1" data-i18n="prodCostPrice">نرخی کڕین (ئیختیاری)</label>
+                                <input type="number" step="0.01" id="prod-cost" placeholder="0.00" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                            <div class="flex items-end gap-2">
+                                <button type="submit" class="flex-1 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm transition shadow-sm">
+                                    <i class="fa-solid fa-floppy-disk ml-1"></i>
+                                    <span data-i18n="save">پاشەکەوتکردن</span>
+                                </button>
+                                <button type="button" onclick="app.resetProductForm()" id="prod-cancel-btn" class="hidden py-2.5 px-3 rounded-xl bg-slate-200 dark:bg-slate-700 text-sm font-bold">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Products Table -->
+                    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+                        <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                            <h3 class="font-bold text-base" data-i18n="productsList">لیستی کاڵاکان</h3>
+                            <input type="text" id="prod-search" oninput="app.renderProductsTable()" placeholder="گەڕان بەدوای ناو یان بارکۆد..." class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm outline-none w-64">
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm">
+                                <thead class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs uppercase">
+                                    <tr>
+                                        <th class="py-3 px-4 text-start" data-i18n="prodName">ناوی کاڵا</th>
+                                        <th class="py-3 px-4 text-center" data-i18n="prodBarcode">بارکۆد</th>
+                                        <th class="py-3 px-4 text-center" data-i18n="prodSellPrice">نرخی فرۆشتن</th>
+                                        <th class="py-3 px-4 text-center" data-i18n="prodCostPrice">نرخی کڕین</th>
+                                        <th class="py-3 px-4 text-center" data-i18n="actions">کردارەکان</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="products-table-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- =========================================================
+                     TAB 3: WAREHOUSE / کۆگا و کارتۆنەکان
+                ========================================================== -->
+                <section id="tab-warehouse" class="tab-content hidden fade-in space-y-4">
+                    <!-- Alert Summary Banner -->
+                    <div id="warehouse-alert-banner" class="hidden bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-4 flex items-center gap-3 text-red-700 dark:text-red-300">
+                        <i class="fa-solid fa-triangle-exclamation text-2xl"></i>
+                        <div>
+                            <h4 class="font-extrabold text-sm" data-i18n="stockWarningTitle">ئاگاداری کەمبوونەوەی کاڵا لە کۆگا!</h4>
+                            <p id="warehouse-alert-text" class="text-xs mt-0.5"></p>
+                        </div>
+                    </div>
+
+                    <!-- Add Stock Form -->
+                    <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-200 dark:border-slate-800">
+                        <h3 class="font-extrabold text-lg mb-4 flex items-center gap-2">
+                            <i class="fa-solid fa-boxes-stacked text-indigo-600"></i>
+                            <span data-i18n="addStockTitle">داخڵکردنی کارتۆنی نوێ بۆ کۆگا</span>
+                        </h3>
+                        <form onsubmit="app.addWarehouseItem(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold mb-1" data-i18n="itemName">ناوی کاڵا / بابەت</label>
+                                <input type="text" id="wh-item-name" required placeholder="نموونە: ئاوی کانزایی" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold mb-1" data-i18n="cartonCount">ژمارەی کارتۆنەکان</label>
+                                <input type="number" id="wh-item-qty" required min="0" placeholder="50" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm outline-none font-bold">
+                            </div>
+                            <div class="flex items-end">
+                                <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">
+                                    <i class="fa-solid fa-plus ml-1"></i>
+                                    <span data-i18n="addToWarehouse">زیادکردن بۆ کۆگا</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Warehouse Grid / Table -->
+                    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+                        <div class="p-4 border-b border-slate-200 dark:border-slate-800">
+                            <h3 class="font-bold text-base" data-i18n="warehouseInventory">مەخزەن و کارتۆنەکان</h3>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm">
+                                <thead class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs uppercase">
+                                    <tr>
+                                        <th class="py-3 px-4 text-start" data-i18n="itemName">ناوی بابەت</th>
+                                        <th class="py-3 px-4 text-center" data-i18n="cartonsRemaining">کارتۆنی ماوە</th>
+                                        <th class="py-3 px-4 text-center" data-i18n="status">دۆخ</th>
+                                        <th class="py-3 px-4 text-center" data-i18n="manageCartons">بەڕێوەبردن</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="warehouse-table-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- =========================================================
+                     TAB 4: SALES HISTORY / مێژووی فرۆشتن
+                ========================================================== -->
+                <section id="tab-sales" class="tab-content hidden fade-in space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center gap-3">
+                            <label class="text-sm font-bold" data-i18n="selectDate">هەڵبژاردنی ڕۆژ:</label>
+                            <input type="date" id="sales-date-filter" onchange="app.renderSalesHistory()" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm font-bold outline-none">
+                        </div>
+                        <div class="px-4 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800">
+                            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-semibold" data-i18n="dayTotalRevenue">داهاتی ئەم ڕۆژە:</span>
+                            <span id="sales-day-total" class="text-lg font-extrabold text-emerald-700 dark:text-emerald-400 mr-2" dir="ltr">£0.00</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm">
+                                <thead class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs uppercase">
+                                    <tr>
+                                        <th class="py-3 px-4 text-start" data-i18n="customer">کڕیار</th>
+                                        <th class="py-3 px-4 text-center" data-i18n="colTotal">کۆی گشتی</th>
+                                        <th class="py-3 px-4 text-center" data-i18n="time">کات</th>
+                                        <th class="py-3 px-4 text-center" data-i18n="staffMember">کارمەند</th>
+                                        <th class="py-3 px-4 text-center" data-i18n="details">وردەکاری</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="sales-history-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- =========================================================
+                     TAB 5: STAFF & SHIFTS / ستاف و شەفتەکان
+                ========================================================== -->
+                <section id="tab-staff" class="tab-content hidden fade-in space-y-4">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <!-- Add Staff -->
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-200 dark:border-slate-800">
+                            <h3 class="font-bold text-base mb-3" data-i18n="addStaffTitle">زیادکردنی کارمەند</h3>
+                            <form onsubmit="app.addStaffMember(event)" class="flex gap-2">
+                                <input type="text" id="new-staff-name" required placeholder="ناوی کارمەند" class="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm outline-none">
+                                <select id="new-staff-shift" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm outline-none"></select>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-bold text-sm">+</button>
+                            </form>
+                        </div>
+
+                        <!-- Add Shift -->
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-200 dark:border-slate-800">
+                            <h3 class="font-bold text-base mb-3" data-i18n="addShiftTitle">زیادکردنی شەفت</h3>
+                            <form onsubmit="app.addShift(event)" class="grid grid-cols-3 gap-2">
+                                <input type="text" id="new-shift-name" required placeholder="ناو (شەفتی شەو)" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm outline-none">
+                                <input type="text" id="new-shift-hours" required placeholder="16:00 - 00:00" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm outline-none" dir="ltr">
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold text-sm" data-i18n="add">زیادکردن</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Staff Cards with Daily/Weekly/Monthly/Yearly Sales -->
+                    <div id="staff-cards-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                </section>
+
+                <!-- =========================================================
+                     TAB 6: ANALYTICS / داهات و داتا (Admin Protected)
+                ========================================================== -->
+                <section id="tab-analytics" class="tab-content hidden fade-in">
+                    <!-- PIN Lock Screen -->
+                    <div id="analytics-lock-screen" class="max-w-sm mx-auto mt-16 bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-xl border border-slate-200 dark:border-slate-800 text-center">
+                        <div class="w-16 h-16 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-600 flex items-center justify-center mx-auto mb-4">
+                            <i class="fa-solid fa-lock text-2xl"></i>
+                        </div>
+                        <h3 class="font-extrabold text-xl mb-1" data-i18n="adminOnly">بەشی تایبەت بە بەڕێوەبەر</h3>
+                        <p class="text-xs text-slate-500 mb-4" data-i18n="enterPinHint">وشەی نهێنی داخڵ بکە (بنەڕەتی: 1234)</p>
+                        <input type="password" id="analytics-pin-input" onkeydown="if(event.key==='Enter') app.unlockAnalytics()" placeholder="****" class="w-full text-center tracking-widest text-2xl font-bold py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 outline-none mb-3">
+                        <button onclick="app.unlockAnalytics()" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold transition" data-i18n="unlock">کردنەوە</button>
+                    </div>
+
+                    <!-- Protected Dashboard -->
+                    <div id="analytics-dashboard" class="hidden space-y-5">
+                        <div class="flex justify-between items-center">
+                            <h3 class="font-extrabold text-lg" data-i18n="revenueSummary">پوختەی داهات و ئامارەکان</h3>
+                            <button onclick="app.lockAnalytics()" class="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold flex items-center gap-1.5">
+                                <i class="fa-solid fa-lock"></i>
+                                <span data-i18n="lockAgain">داخستنەوە</span>
+                            </button>
+                        </div>
+
+                        <!-- Stat Cards -->
+                        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                                <p class="text-xs font-bold text-slate-500" data-i18n="revToday">داهاتی ئەمڕۆ</p>
+                                <p id="stat-rev-today" class="text-2xl font-extrabold text-emerald-600 mt-1" dir="ltr">£0.00</p>
+                            </div>
+                            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                                <p class="text-xs font-bold text-slate-500" data-i18n="revWeek">داهاتی هەفتە</p>
+                                <p id="stat-rev-week" class="text-2xl font-extrabold text-blue-600 mt-1" dir="ltr">£0.00</p>
+                            </div>
+                            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                                <p class="text-xs font-bold text-slate-500" data-i18n="revMonth">داهاتی مانگ</p>
+                                <p id="stat-rev-month" class="text-2xl font-extrabold text-indigo-600 mt-1" dir="ltr">£0.00</p>
+                            </div>
+                            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                                <p class="text-xs font-bold text-slate-500" data-i18n="revYear">داهاتی ساڵ</p>
+                                <p id="stat-rev-year" class="text-2xl font-extrabold text-amber-600 mt-1" dir="ltr">£0.00</p>
+                            </div>
+                        </div>
+
+                        <!-- Hourly Sales Chart -->
+                        <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                                <h4 class="font-bold text-base" data-i18n="hourlyChartTitle">بەراوردی فرۆشتن بەپێی کاتژمێرەکانی ڕۆژ</h4>
+                                <input type="date" id="analytics-date-picker" onchange="app.renderAnalytics()" class="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold">
+                            </div>
+                            <div class="h-72 w-full">
+                                <canvas id="hourly-sales-chart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- =========================================================
+                     TAB 7: SETTINGS / ڕێکخستنەکان
+                ========================================================== -->
+                <section id="tab-settings" class="tab-content hidden fade-in max-w-4xl space-y-4">
+                    <!-- Appearance & Language -->
+                    <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-4">
+                        <h3 class="font-extrabold text-base" data-i18n="generalSettings">ڕێکخستنە گشتییەکان</h3>
+                        <div class="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+                            <span class="font-semibold text-sm" data-i18n="darkModeLabel">دارک مۆد (ڕەنگی تاریک)</span>
+                            <button onclick="app.toggleDarkMode()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold text-sm" data-i18n="toggle">گۆڕین</button>
+                        </div>
+                        <div class="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+                            <span class="font-semibold text-sm" data-i18n="languageLabel">زمان (کوردی / ئینگلیزی)</span>
+                            <button onclick="app.toggleLanguage()" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-bold text-sm" data-i18n="switchLangBtn">گۆڕینی زمان</button>
+                        </div>
+                    </div>
+
+                    <!-- Currency Manager -->
+                    <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-4">
+                        <h3 class="font-extrabold text-base" data-i18n="currencySettings">دراو (بنەڕەتی: پاوەند £)</h3>
+                        <div class="flex flex-wrap gap-2 items-center">
+                            <select id="settings-currency-select" onchange="app.changeCurrency(this.value)" class="px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-bold text-sm"></select>
+                        </div>
+                        <form onsubmit="app.addNewCurrency(event)" class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                            <input type="text" id="new-curr-code" required placeholder="کۆد (IQD)" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm">
+                            <input type="text" id="new-curr-symbol" required placeholder="هێما (د.ع)" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm">
+                            <button type="submit" class="py-2 rounded-xl bg-indigo-600 text-white font-bold text-sm" data-i18n="addCurrency">زیادکردنی دراو</button>
+                        </form>
+                    </div>
+
+                    <!-- Time Offset & Security -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+                            <h3 class="font-extrabold text-base" data-i18n="clockSettings">ڕێکخستنی کاتژمێر</h3>
+                            <label class="block text-xs text-slate-500" data-i18n="timeOffsetLabel">جیاوازی کاتژمێر (بە خولەک):</label>
+                            <div class="flex gap-2">
+                                <input type="number" id="settings-time-offset" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm font-bold">
+                                <button onclick="app.saveTimeOffset()" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-bold text-sm" data-i18n="save">پاشەکەوت</button>
+                            </div>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+                            <h3 class="font-extrabold text-base" data-i18n="adminPinSettings">وشەی نهێنی بەشی داهات</h3>
+                            <div class="flex gap-2">
+                                <input type="password" id="settings-new-pin" placeholder="وشەی نهێنی نوێ" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm font-bold">
+                                <button onclick="app.saveAdminPin()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-sm" data-i18n="save">پاشەکەوت</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Account -->
+                    <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                        <div>
+                            <h3 class="font-extrabold text-base" data-i18n="accountTitle">هەژماری ئۆنلاین</h3>
+                            <p id="settings-account-status" class="text-xs text-slate-500 mt-0.5">دۆخی ئێستا: ئۆنلاین</p>
+                        </div>
+                        <button onclick="app.openAuthModal()" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-bold text-sm" data-i18n="manageAccount">چوونەژوورەوە / گۆڕین</button>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- Hidden 80mm Thermal Receipt Print Area -->
+    <div id="thermal-receipt-area" class="hidden print:block text-black bg-white p-2 font-mono text-xs">
+        <div class="text-center border-b border-dashed border-black pb-2 mb-2">
+            <h2 class="text-lg font-extrabold">مارکێتی گۆران</h2>
+            <p class="text-[11px]">Goran Market</p>
+            <p id="rec-date" class="text-[10px] mt-1"></p>
+            <p id="rec-customer" class="text-[10px]"></p>
+            <p id="rec-staff" class="text-[10px]"></p>
+        </div>
+        <table class="w-full text-[11px] mb-2">
+            <thead>
+                <tr class="border-b border-black">
+                    <th class="text-start py-1">بابەت</th>
+                    <th class="text-center py-1">ژ</th>
+                    <th class="text-end py-1">نرخ</th>
+                </tr>
+            </thead>
+            <tbody id="rec-items"></tbody>
+        </table>
+        <div class="border-t border-dashed border-black pt-2 flex justify-between font-bold text-sm">
+            <span>کۆی گشتی:</span>
+            <span id="rec-total"></span>
+        </div>
+        <div class="text-center mt-4 text-[10px] border-t border-dashed border-black pt-2">
+            <p>سوپاس بۆ سەردانەکەت!</p>
+            <p>Thank you for shopping!</p>
+        </div>
+    </div>
+
+    <!-- Application Logic -->
+    <script type="module">
+        // Firebase Imports (Compatible with Cloud Sync)
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, GoogleAuthProvider, FacebookAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Translations Dictionary
+        const i18n = {
+            ku: {
+                brandName: "مارکێتی گۆران",
+                onlineSync: "ئۆنلاین • ئامادە",
+                navPos: "فرۆشتن و کاشێر",
+                navProducts: "داخڵکردنی کاڵا",
+                navWarehouse: "کۆگا و کارتۆنەکان",
+                navSales: "مێژووی فرۆشتن",
+                navStaff: "ستاف و شەفتەکان",
+                navAnalytics: "داهات و داتا",
+                navSettings: "ڕێکخستنەکان",
+                activeCashier: "کاشێری ئێستا",
+                scanBarcodeLabel: "سکانی بارکۆد یان ناوی کاڵا",
+                usbScannerHint: "پشتیوانی سکانی دەستی",
+                looseItemsTitle: "بابەتی فەل (بێ بارکۆد)",
+                quickAddHint: "کلیک بکە بۆ زیادکردن",
+                customItemTitle: "زیادکردنی بابەتی دەستی",
+                addToCart: "زیادکردن بۆ سەبەتە",
+                currentReceipt: "وەسڵی ئێستا",
+                colItemName: "ناوی کاڵا",
+                colQty: "ژمارە",
+                colPrice: "نرخ",
+                colTotal: "کۆ",
+                emptyCartTitle: "سەبەتەکە بەتاڵە",
+                emptyCartSubtitle: "بارکۆدی کاڵاکان لێبدە یان لە بابەتی فەل هەڵبژێرە",
+                grandTotal: "کۆی گشتی:",
+                completeSale: "تەواوکردنی فرۆشتن",
+                completeAndPrint: "تەواوکردن و پرینت (80mm)",
+                addProductTitle: "داخڵکردنی کاڵای نوێ",
+                prodName: "ناوی کاڵا",
+                prodBarcode: "بارکۆد",
+                prodSellPrice: "نرخی فرۆشتن",
+                prodCostPrice: "نرخی کڕین (ئیختیاری)",
+                save: "پاشەکەوتکردن",
+                productsList: "لیستی کاڵاکان",
+                actions: "کردارەکان",
+                stockWarningTitle: "ئاگاداری کەمبوونەوەی کاڵا لە کۆگا!",
+                addStockTitle: "داخڵکردنی کارتۆنی نوێ بۆ کۆگا",
+                itemName: "ناوی بابەت",
+                cartonCount: "ژمارەی کارتۆنەکان",
+                addToWarehouse: "زیادکردن بۆ کۆگا",
+                warehouseInventory: "مەخزەن و کارتۆنەکان",
+                cartonsRemaining: "کارتۆنی ماوە",
+                status: "دۆخ",
+                manageCartons: "بەڕێوەبردن",
+                selectDate: "هەڵبژاردنی ڕۆژ:",
+                dayTotalRevenue: "داهاتی ئەم ڕۆژە:",
+                customer: "کڕیار",
+                time: "کات",
+                staffMember: "کارمەند",
+                details: "وردەکاری",
+                addStaffTitle: "زیادکردنی کارمەند",
+                addShiftTitle: "زیادکردنی شەفت",
+                add: "زیادکردن",
+                adminOnly: "بەشی تایبەت بە بەڕێوەبەر",
+                enterPinHint: "وشەی نهێنی داخڵ بکە (بنەڕەتی: 1234)",
+                unlock: "کردنەوە",
+                revenueSummary: "پوختەی داهات و ئامارەکان",
+                lockAgain: "داخستنەوە",
+                revToday: "داهاتی ئەمڕۆ",
+                revWeek: "داهاتی هەفتە",
+                revMonth: "داهاتی مانگ",
+                revYear: "داهاتی ساڵ",
+                hourlyChartTitle: "بەراوردی فرۆشتن بەپێی کاتژمێرەکانی ڕۆژ",
+                generalSettings: "ڕێکخستنە گشتییەکان",
+                darkModeLabel: "دارک مۆد (ڕەنگی تاریک)",
+                toggle: "گۆڕین",
+                languageLabel: "زمان (کوردی / ئینگلیزی)",
+                switchLangBtn: "گۆڕینی زمان",
+                currencySettings: "دراو (بنەڕەتی: پاوەند £)",
+                addCurrency: "زیادکردنی دراو",
+                clockSettings: "ڕێکخستنی کاتژمێر",
+                timeOffsetLabel: "جیاوازی کاتژمێر (بە خولەک):",
+                adminPinSettings: "وشەی نهێنی بەشی داهات",
+                accountTitle: "هەژماری ئۆنلاین",
+                manageAccount: "چوونەژوورەوە / گۆڕین",
+                scanBarcodeCamera: "سکانی بارکۆد بە کامێرا",
+                pointCameraHint: "بارکۆدەکە لەبەردەم کامێراکە دابنێ...",
+                close: "داخستن",
+                printReceipt: "چاپکردنی وەسڵ",
+                loginSubtitle: "چوونەژوورەوە بۆ هاوکاری ئۆنلاین",
+                loginGoogle: "چوونەژوورەوە بە Gmail (Google)",
+                loginFacebook: "چوونەژوورەوە بە Facebook",
+                or: "یان",
+                continueGuest: "بەردەوام بوون وەک بەکارهێنەر"
+            },
+            en: {
+                brandName: "Goran Market",
+                onlineSync: "Online • Ready",
+                navPos: "POS / Cashier",
+                navProducts: "Add Products",
+                navWarehouse: "Warehouse / Cartons",
+                navSales: "Sales History",
+                navStaff: "Staff & Shifts",
+                navAnalytics: "Revenue & Analytics",
+                navSettings: "Settings",
+                activeCashier: "Active Cashier",
+                scanBarcodeLabel: "Scan Barcode or Product Name",
+                usbScannerHint: "USB Scanner Supported",
+                looseItemsTitle: "Loose Items (No Barcode)",
+                quickAddHint: "Click to quick add",
+                customItemTitle: "Add Custom Item",
+                addToCart: "Add to Cart",
+                currentReceipt: "Current Receipt",
+                colItemName: "Item Name",
+                colQty: "Qty",
+                colPrice: "Price",
+                colTotal: "Total",
+                emptyCartTitle: "Cart is empty",
+                emptyCartSubtitle: "Scan a barcode or select a loose item",
+                grandTotal: "Grand Total:",
+                completeSale: "Complete Sale",
+                completeAndPrint: "Complete & Print (80mm)",
+                addProductTitle: "Add New Product",
+                prodName: "Product Name",
+                prodBarcode: "Barcode",
+                prodSellPrice: "Selling Price",
+                prodCostPrice: "Cost Price (Optional)",
+                save: "Save",
+                productsList: "Products List",
+                actions: "Actions",
+                stockWarningTitle: "Low Stock Alert!",
+                addStockTitle: "Add Incoming Cartons",
+                itemName: "Item Name",
+                cartonCount: "Cartons",
+                addToWarehouse: "Add to Warehouse",
+                warehouseInventory: "Warehouse Inventory",
+                cartonsRemaining: "Remaining Cartons",
+                status: "Status",
+                manageCartons: "Manage",
+                selectDate: "Select Date:",
+                dayTotalRevenue: "Selected Day Total:",
+                customer: "Customer",
+                time: "Time",
+                staffMember: "Staff",
+                details: "Details",
+                addStaffTitle: "Add Staff Member",
+                addShiftTitle: "Add Shift",
+                add: "Add",
+                adminOnly: "Admin Protected Section",
+                enterPinHint: "Enter Password (Default: 1234)",
+                unlock: "Unlock",
+                revenueSummary: "Revenue & Analytics Summary",
+                lockAgain: "Lock",
+                revToday: "Today Revenue",
+                revWeek: "Weekly Revenue",
+                revMonth: "Monthly Revenue",
+                revYear: "Yearly Revenue",
+                hourlyChartTitle: "Hourly Sales Comparison",
+                generalSettings: "General Settings",
+                darkModeLabel: "Dark Mode",
+                toggle: "Toggle",
+                languageLabel: "Language (Kurdish / English)",
+                switchLangBtn: "Switch Language",
+                currencySettings: "Currency (Default: GBP £)",
+                addCurrency: "Add Currency",
+                clockSettings: "Clock Adjustment",
+                timeOffsetLabel: "Time Offset (Minutes):",
+                adminPinSettings: "Analytics Password",
+                accountTitle: "Online Account",
+                manageAccount: "Login / Switch Account",
+                scanBarcodeCamera: "Scan Barcode with Camera",
+                pointCameraHint: "Point the camera at the barcode...",
+                close: "Close",
+                printReceipt: "Print Receipt",
+                loginSubtitle: "Sign in for real-time cloud sync",
+                loginGoogle: "Sign in with Gmail (Google)",
+                loginFacebook: "Sign in with Facebook",
+                or: "OR",
+                continueGuest: "Continue as Guest"
+            }
+        };
+
+        // Main App State
+        const state = {
+            lang: 'ku',
+            darkMode: false,
+            currency: { code: 'GBP', symbol: '£' },
+            currencies: [
+                { code: 'GBP', symbol: '£' },
+                { code: 'USD', symbol: '$' },
+                { code: 'IQD', symbol: 'د.ع' },
+                { code: 'EUR', symbol: '€' }
+            ],
+            timeOffsetMinutes: 0,
+            adminPin: '1234',
+            analyticsUnlocked: false,
+            activeStaffId: 's1',
+            cart: [],
+            products: [
+                { id: 'p1', name: 'Coca Cola 330ml', barcode: '5449000000996', price: 1.50, cost: 0.80 },
+                { id: 'p2', name: 'Water Bottle 500ml', barcode: '5000112637922', price: 1.00, cost: 0.40 }
+            ],
+            warehouse: [
+                { id: 'w1', name: 'ئاوی کانزایی (Water)', cartons: 50 },
+                { id: 'w2', name: 'کۆکا کۆلا (Coca Cola)', cartons: 3 },
+                { id: 'w3', name: 'شیر (Milk)', cartons: 1 },
+                { id: 'w4', name: 'نان (Bread)', cartons: 0 }
+            ],
+            shifts: [
+                { id: 'sh1', name: 'بەیانیان (Morning)', hours: '08:00 - 16:00' },
+                { id: 'sh2', name: 'ئێواران (Evening)', hours: '16:00 - 00:00' }
+            ],
+            staff: [
+                { id: 's1', name: 'گۆران (Goran)', shiftId: 'sh1' },
+                { id: 's2', name: 'بابان (Baban)', shiftId: 'sh2' }
+            ],
+            sales: [],
+            selectedSaleForModal: null
+        };
+
+        // Firebase References
+        let db = null;
+        let auth = null;
+        let appId = typeof __app_id !== 'undefined' ? __app_id : 'goran-market-pos';
+        let user = null;
+        let html5QrcodeScanner = null;
+        let scannerTarget = 'pos';
+        let chartInstance = null;
+
+        // Helper: Toast Notification
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-red-600 text-white',
+                warning: 'bg-amber-500 text-white',
+                info: 'bg-blue-600 text-white'
+            };
+            const el = document.createElement('div');
+            el.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg font-bold text-sm flex items-center gap-2 fade-in pointer-events-auto`;
+            el.innerHTML = `<i class="fa-solid ${type==='error'?'fa-circle-xmark':type==='warning'?'fa-triangle-exclamation':'fa-circle-check'}"></i><span>${message}</span>`;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 3200);
+        }
+
+        // Format Currency
+        function formatMoney(amount) {
+            return `${state.currency.symbol}${Number(amount || 0).toFixed(2)}`;
+        }
+
+        // Get Adjusted Current Date
+        function getNow() {
+            const d = new Date();
+            d.setMinutes(d.getMinutes() + Number(state.timeOffsetMinutes || 0));
+            return d;
+        }
+
+        // Cloud Sync Save
+        async function syncToCloud() {
+            if (!db || !user) return;
+            try {
+                const ref = doc(db, 'artifacts', appId, 'public', 'data', 'marketState', 'main');
+                await setDoc(ref, {
+                    products: state.products,
+                    warehouse: state.warehouse,
+                    shifts: state.shifts,
+                    staff: state.staff,
+                    sales: state.sales,
+                    currency: state.currency,
+                    currencies: state.currencies,
+                    timeOffsetMinutes: state.timeOffsetMinutes,
+                    adminPin: state.adminPin,
+                    updatedAt: Date.now()
+                }, { merge: true });
+            } catch (err) {
+                console.warn('Cloud sync deferred:', err.message);
+            }
+        }
+
+        // Initialize Firebase if config available
+        async function initFirebase() {
+            try {
+                if (typeof __firebase_config === 'undefined') return;
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const fbApp = initializeApp(firebaseConfig);
+                auth = getAuth(fbApp);
+                db = getFirestore(fbApp);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                user = auth.currentUser;
+                document.getElementById('settings-account-status').textContent = `Firebase Sync Connected (${user?.uid?.slice(0,8) || 'Active'})`;
+
+                // Real-time listener
+                const ref = doc(db, 'artifacts', appId, 'public', 'data', 'marketState', 'main');
+                onSnapshot(ref, (snap) => {
+                    if (snap.exists()) {
+                        const data = snap.data();
+                        if (Array.isArray(data.products)) state.products = data.products;
+                        if (Array.isArray(data.warehouse)) state.warehouse = data.warehouse;
+                        if (Array.isArray(data.shifts)) state.shifts = data.shifts;
+                        if (Array.isArray(data.staff)) state.staff = data.staff;
+                        if (Array.isArray(data.sales)) state.sales = data.sales;
+                        if (data.currency) state.currency = data.currency;
+                        if (Array.isArray(data.currencies)) state.currencies = data.currencies;
+                        if (data.timeOffsetMinutes !== undefined) state.timeOffsetMinutes = data.timeOffsetMinutes;
+                        if (data.adminPin) state.adminPin = data.adminPin;
+                        renderAll();
+                    }
+                }, (err) => console.warn('Snapshot error:', err));
+            } catch (e) {
+                console.warn('Running in standalone mode:', e);
+            }
+        }
+
+        // Application Object exposed to HTML onclicks
+        window.app = {
+            toggleMobileSidebar() {
+                document.getElementById('sidebar').classList.toggle('translate-x-full');
+            },
+
+            switchTab(tabId) {
+                document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+                document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+
+                document.querySelectorAll('.nav-btn').forEach(btn => {
+                    btn.classList.remove('bg-blue-50', 'text-blue-700', 'dark:bg-blue-900/30', 'dark:text-blue-300');
+                    btn.classList.add('text-slate-600', 'dark:text-slate-300');
+                });
+                const activeBtn = document.querySelector(`.nav-btn[data-tab="${tabId}"]`);
+                if (activeBtn) {
+                    activeBtn.classList.add('bg-blue-50', 'text-blue-700', 'dark:bg-blue-900/30', 'dark:text-blue-300');
+                    activeBtn.classList.remove('text-slate-600', 'dark:text-slate-300');
+                }
+
+                const titleKeyMap = {
+                    pos: 'navPos', products: 'navProducts', warehouse: 'navWarehouse',
+                    sales: 'navSales', staff: 'navStaff', analytics: 'navAnalytics', settings: 'navSettings'
+                };
+                document.getElementById('page-title').textContent = i18n[state.lang][titleKeyMap[tabId]] || '';
+
+                if (window.innerWidth < 768) {
+                    document.getElementById('sidebar').classList.add('translate-x-full');
+                }
+
+                if (tabId === 'pos') setTimeout(() => document.getElementById('pos-barcode-input')?.focus(), 100);
+                if (tabId === 'analytics' && state.analyticsUnlocked) this.renderAnalytics();
+                if (tabId === 'sales') this.renderSalesHistory();
+            },
+
+            toggleLanguage() {
+                state.lang = state.lang === 'ku' ? 'en' : 'ku';
+                document.documentElement.lang = state.lang;
+                document.documentElement.dir = state.lang === 'ku' ? 'rtl' : 'ltr';
+                document.getElementById('lang-toggle-label').textContent = state.lang === 'ku' ? 'English' : 'کوردی';
+
+                document.querySelectorAll('[data-i18n]').forEach(el => {
+                    const key = el.getAttribute('data-i18n');
+                    if (i18n[state.lang][key]) el.textContent = i18n[state.lang][key];
+                });
+
+                renderAll();
+                showToast(state.lang === 'ku' ? 'زمان گۆڕدرا بۆ کوردی' : 'Language switched to English', 'info');
+            },
+
+            toggleDarkMode() {
+                state.darkMode = !state.darkMode;
+                document.documentElement.classList.toggle('dark', state.darkMode);
+                document.getElementById('theme-icon').className = state.darkMode ? 'fa-solid fa-sun text-base' : 'fa-solid fa-moon text-base';
+            },
+
+            // POS Functions
+            handlePosBarcodeEnter() {
+                const input = document.getElementById('pos-barcode-input');
+                const val = input.value.trim();
+                if (!val) return;
+                input.value = '';
+                this.addProductByBarcodeOrName(val);
+            },
+
+            addProductByBarcodeOrName(query) {
+                const found = state.products.find(p =>
+                    p.barcode.toLowerCase() === query.toLowerCase() ||
+                    p.name.toLowerCase().includes(query.toLowerCase())
+                );
+                if (found) {
+                    this.addToCart(found.name, found.price, found.id);
+                    showToast(`${found.name} (${formatMoney(found.price)})`, 'success');
+                } else {
+                    showToast(state.lang === 'ku' ? 'ئەم کاڵایە نەدۆزرایەوە!' : 'Product not found!', 'warning');
+                }
+            },
+
+            addLooseItem(amount, label) {
+                this.addToCart(label, amount, null);
+            },
+
+            addCustomLooseItem() {
+                const nameInput = document.getElementById('custom-item-name');
+                const priceInput = document.getElementById('custom-item-price');
+                const price = parseFloat(priceInput.value);
+                if (isNaN(price) || price <= 0) {
+                    showToast(state.lang === 'ku' ? 'تکایە نرخێکی دروست بنووسە' : 'Enter a valid price', 'error');
+                    return;
+                }
+                const name = nameInput.value.trim() || (state.lang === 'ku' ? 'بابەتی فەل' : 'Loose Item');
+                this.addToCart(name, price, null);
+                nameInput.value = '';
+                priceInput.value = '';
+            },
+
+            addToCart(name, price, productId) {
+                const existing = state.cart.find(item => item.name === name && item.price === Number(price));
+                if (existing) {
+                    existing.qty += 1;
+                } else {
+                    state.cart.push({ id: Date.now() + Math.random(), productId, name, price: Number(price), qty: 1 });
+                }
+                this.renderCart();
+            },
+
+            updateCartQty(index, delta) {
+                state.cart[index].qty += delta;
+                if (state.cart[index].qty <= 0) state.cart.splice(index, 1);
+                this.renderCart();
+            },
+
+            removeCartItem(index) {
+                state.cart.splice(index, 1);
+                this.renderCart();
+            },
+
+            clearCart() {
+                state.cart = [];
+                document.getElementById('pos-customer-name').value = '';
+                this.renderCart();
+            },
+
+            renderCart() {
+                const tbody = document.getElementById('pos-cart-body');
+                const empty = document.getElementById('pos-empty-state');
+                tbody.innerHTML = '';
+                let total = 0;
+                let count = 0;
+
+                if (state.cart.length === 0) {
+                    empty.classList.remove('hidden');
+                } else {
+                    empty.classList.add('hidden');
+                    state.cart.forEach((item, idx) => {
+                        const rowTotal = item.price * item.qty;
+                        total += rowTotal;
+                        count += item.qty;
+                        tbody.innerHTML += `
+                            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+                                <td class="py-3 px-4 font-bold">${item.name}</td>
+                                <td class="py-3 px-2 text-center">
+                                    <div class="inline-flex items-center gap-2 bg-slate-100 dark:bg-slate-800 rounded-lg px-2 py-1">
+                                        <button onclick="app.updateCartQty(${idx}, -1)" class="w-6 h-6 rounded bg-white dark:bg-slate-700 font-bold hover:text-red-600">-</button>
+                                        <span class="font-bold w-5 text-center">${item.qty}</span>
+                                        <button onclick="app.updateCartQty(${idx}, 1)" class="w-6 h-6 rounded bg-white dark:bg-slate-700 font-bold hover:text-emerald-600">+</button>
+                                    </div>
+                                </td>
+                                <td class="py-3 px-3 text-center font-semibold" dir="ltr">${formatMoney(item.price)}</td>
+                                <td class="py-3 px-4 text-center font-extrabold text-blue-600 dark:text-blue-400" dir="ltr">${formatMoney(rowTotal)}</td>
+                                <td class="py-3 px-2 text-center">
+                                    <button onclick="app.removeCartItem(${idx})" class="text-red-500 hover:text-red-700 p-1"><i class="fa-solid fa-trash-can"></i></button>
+                                </td>
+                            </tr>
+                        `;
+                    });
+                }
+
+                document.getElementById('pos-grand-total').textContent = formatMoney(total);
+                document.getElementById('cart-count-badge').textContent = count;
+            },
+
+            completeSale(shouldPrint = false) {
+                if (state.cart.length === 0) {
+                    showToast(state.lang === 'ku' ? 'سەبەتەکە بەتاڵە!' : 'Cart is empty!', 'warning');
+                    return;
+                }
+                const now = getNow();
+                const total = state.cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+                const customer = document.getElementById('pos-customer-name').value.trim() || (state.lang === 'ku' ? 'کڕیاری گشتی' : 'Walk-in Customer');
+                const activeStaff = state.staff.find(s => s.id === state.activeStaffId) || state.staff[0];
+
+                const saleRecord = {
+                    id: 'S-' + Date.now(),
+                    date: now.toISOString().split('T')[0],
+                    time: now.toTimeString().slice(0, 5),
+                    hour: now.getHours(),
+                    timestamp: now.getTime(),
+                    customer,
+                    staffId: activeStaff?.id || 's1',
+                    staffName: activeStaff?.name || 'Admin',
+                    items: [...state.cart],
+                    total
+                };
+
+                state.sales.unshift(saleRecord);
+                syncToCloud();
+
+                if (shouldPrint) {
+                    this.printReceipt(saleRecord);
+                }
+
+                this.clearCart();
+                this.renderSalesHistory();
+                this.renderStaffCards();
+                showToast(state.lang === 'ku' ? 'فرۆشتنەکە بە سەرکەوتوویی تۆمارکرا' : 'Sale completed successfully!', 'success');
+            },
+
+            printReceipt(sale) {
+                document.getElementById('rec-date').textContent = `${sale.date}  ${sale.time}`;
+                document.getElementById('rec-customer').textContent = `کڕیار: ${sale.customer}`;
+                document.getElementById('rec-staff').textContent = `کاشێر: ${sale.staffName}`;
+                const itemsBody = document.getElementById('rec-items');
+                itemsBody.innerHTML = sale.items.map(it => `
+                    <tr>
+                        <td class="py-1">${it.name}</td>
+                        <td class="text-center py-1">${it.qty}</td>
+                        <td class="text-end py-1">${formatMoney(it.price * it.qty)}</td>
+                    </tr>
+                `).join('');
+                document.getElementById('rec-total').textContent = formatMoney(sale.total);
+                window.print();
+            },
+
+            // Camera Scanner
+            openCameraScanner(target) {
+                scannerTarget = target;
+                document.getElementById('camera-modal').classList.remove('hidden');
+                try {
+                    html5QrcodeScanner = new Html5Qrcode("reader");
+                    html5QrcodeScanner.start(
+                        { facingMode: "environment" },
+                        { fps: 10, qrbox: { width: 240, height: 140 } },
+                        (decodedText) => {
+                            this.stopCameraScanner();
+                            if (scannerTarget === 'pos') {
+                                this.addProductByBarcodeOrName(decodedText);
+                            } else if (scannerTarget === 'product') {
+                                document.getElementById('prod-barcode').value = decodedText;
+                                showToast(`${state.lang==='ku'?'بارکۆد خوێندرایەوە':'Barcode scanned'}: ${decodedText}`, 'success');
+                            }
+                        },
+                        () => {}
+                    ).catch(() => {
+                        document.getElementById('camera-status').textContent = state.lang === 'ku'
+                            ? 'کامێرا نەدۆزرایەوە یان ڕێگەی پێ نەدراوە.'
+                            : 'Camera not found or permission denied.';
+                    });
+                } catch (e) {
+                    console.warn(e);
+                }
+            },
+
+            stopCameraScanner() {
+                document.getElementById('camera-modal').classList.add('hidden');
+                if (html5QrcodeScanner) {
+                    html5QrcodeScanner.stop().then(() => {
+                        html5QrcodeScanner.clear();
+                    }).catch(() => {});
+                }
+            },
+
+            // Products Management
+            saveProduct(e) {
+                e.preventDefault();
+                const editId = document.getElementById('prod-edit-id').value;
+                const name = document.getElementById('prod-name').value.trim();
+                const barcode = document.getElementById('prod-barcode').value.trim();
+                const price = parseFloat(document.getElementById('prod-price').value);
+                const cost = parseFloat(document.getElementById('prod-cost').value || 0);
+
+                if (editId) {
+                    const idx = state.products.findIndex(p => p.id === editId);
+                    if (idx !== -1) state.products[idx] = { id: editId, name, barcode, price, cost };
+                } else {
+                    state.products.unshift({ id: 'p-' + Date.now(), name, barcode, price, cost });
+                }
+
+                this.resetProductForm();
+                this.renderProductsTable();
+                syncToCloud();
+                showToast(state.lang === 'ku' ? 'کاڵاکە پاشەکەوت کرا' : 'Product saved', 'success');
+            },
+
+            editProduct(id) {
+                const p = state.products.find(x => x.id === id);
+                if (!p) return;
+                document.getElementById('prod-edit-id').value = p.id;
+                document.getElementById('prod-name').value = p.name;
+                document.getElementById('prod-barcode').value = p.barcode;
+                document.getElementById('prod-price').value = p.price;
+                document.getElementById('prod-cost').value = p.cost || 0;
+                document.getElementById('prod-cancel-btn').classList.remove('hidden');
+            },
+
+            deleteProduct(id) {
+                state.products = state.products.filter(p => p.id !== id);
+                this.renderProductsTable();
+                syncToCloud();
+            },
+
+            resetProductForm() {
+                document.getElementById('product-form').reset();
+                document.getElementById('prod-edit-id').value = '';
+                document.getElementById('prod-cancel-btn').classList.add('hidden');
+            },
+
+            renderProductsTable() {
+                const query = (document.getElementById('prod-search')?.value || '').toLowerCase();
+                const tbody = document.getElementById('products-table-body');
+                tbody.innerHTML = state.products
+                    .filter(p => p.name.toLowerCase().includes(query) || p.barcode.toLowerCase().includes(query))
+                    .map(p => `
+                        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                            <td class="py-3 px-4 font-bold">${p.name}</td>
+                            <td class="py-3 px-4 text-center font-mono text-xs">${p.barcode}</td>
+                            <td class="py-3 px-4 text-center font-bold text-emerald-600" dir="ltr">${formatMoney(p.price)}</td>
+                            <td class="py-3 px-4 text-center text-slate-500" dir="ltr">${formatMoney(p.cost || 0)}</td>
+                            <td class="py-3 px-4 text-center space-x-2 space-x-reverse">
+                                <button onclick="app.editProduct('${p.id}')" class="text-blue-600 hover:underline text-xs font-bold"><i class="fa-solid fa-pen"></i></button>
+                                <button onclick="app.deleteProduct('${p.id}')" class="text-red-500 hover:underline text-xs font-bold"><i class="fa-solid fa-trash"></i></button>
+                            </td>
+                        </tr>
+                    `).join('');
+            },
+
+            // Warehouse Cartons
+            addWarehouseItem(e) {
+                e.preventDefault();
+                const name = document.getElementById('wh-item-name').value.trim();
+                const cartons = parseInt(document.getElementById('wh-item-qty').value);
+                state.warehouse.unshift({ id: 'w-' + Date.now(), name, cartons });
+                e.target.reset();
+                this.renderWarehouse();
+                syncToCloud();
+                showToast(state.lang === 'ku' ? 'زیادکرا بۆ کۆگا' : 'Added to warehouse', 'success');
+            },
+
+            adjustCartons(id, delta) {
+                const item = state.warehouse.find(w => w.id === id);
+                if (!item) return;
+                item.cartons = Math.max(0, item.cartons + delta);
+                this.renderWarehouse();
+                syncToCloud();
+            },
+
+            deleteWarehouseItem(id) {
+                state.warehouse = state.warehouse.filter(w => w.id !== id);
+                this.renderWarehouse();
+                syncToCloud();
+            },
+
+            renderWarehouse() {
+                const tbody = document.getElementById('warehouse-table-body');
+                let alerts = [];
+                tbody.innerHTML = state.warehouse.map(w => {
+                    let badge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">${state.lang==='ku'?'باشە':'In Stock'}</span>`;
+                    if (w.cartons === 0) {
+                        badge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-red-600 text-white">${state.lang==='ku'?'لە کۆگا نەماوە!':'Out of Stock!'}</span>`;
+                        alerts.push(`${w.name}: ${state.lang==='ku'?'نەماوە':'0'}`);
+                    } else if (w.cartons <= 3) {
+                        badge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500 text-white">${state.lang==='ku'?`ئاگاداربە: ${w.cartons} کارتۆن ماوە`:`Low: ${w.cartons} left`}</span>`;
+                        alerts.push(`${w.name} (${w.cartons})`);
+                    }
+                    return `
+                        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                            <td class="py-3 px-4 font-bold">${w.name}</td>
+                            <td class="py-3 px-4 text-center font-extrabold text-lg">${w.cartons}</td>
+                            <td class="py-3 px-4 text-center">${badge}</td>
+                            <td class="py-3 px-4 text-center">
+                                <div class="inline-flex items-center gap-2">
+                                    <button onclick="app.adjustCartons('${w.id}', -1)" class="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-bold">-1 ${state.lang==='ku'?'هەڵبچڕە':'Open'}</button>
+                                    <button onclick="app.adjustCartons('${w.id}', 10)" class="px-3 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-xs font-bold">+10</button>
+                                    <button onclick="app.deleteWarehouseItem('${w.id}')" class="text-red-500 p-1"><i class="fa-solid fa-trash"></i></button>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+
+                const badgeEl = document.getElementById('low-stock-badge');
+                const bannerEl = document.getElementById('warehouse-alert-banner');
+                if (alerts.length > 0) {
+                    badgeEl.textContent = alerts.length;
+                    badgeEl.classList.remove('hidden');
+                    bannerEl.classList.remove('hidden');
+                    document.getElementById('warehouse-alert-text').textContent = alerts.join(' • ');
+                } else {
+                    badgeEl.classList.add('hidden');
+                    bannerEl.classList.add('hidden');
+                }
+            },
+
+            // Sales History
+            renderSalesHistory() {
+                const filterInput = document.getElementById('sales-date-filter');
+                if (!filterInput.value) filterInput.value = getNow().toISOString().split('T')[0];
+                const selectedDate = filterInput.value;
+
+                const daySales = state.sales.filter(s => s.date === selectedDate);
+                const dayTotal = daySales.reduce((acc, s) => acc + s.total, 0);
+                document.getElementById('sales-day-total').textContent = formatMoney(dayTotal);
+
+                const tbody = document.getElementById('sales-history-body');
+                if (daySales.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="5" class="py-10 text-center text-slate-400 font-bold">${state.lang==='ku'?'هیچ فرۆشتنێک لەم ڕۆژەدا نییە':'No sales on this date'}</td></tr>`;
+                    return;
+                }
+                tbody.innerHTML = daySales.map(s => `
+                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer" onclick="app.openSaleDetail('${s.id}')">
+                        <td class="py-3 px-4 font-bold">${s.customer}</td>
+                        <td class="py-3 px-4 text-center font-extrabold text-emerald-600" dir="ltr">${formatMoney(s.total)}</td>
+                        <td class="py-3 px-4 text-center font-mono text-xs">${s.time}</td>
+                        <td class="py-3 px-4 text-center text-xs font-semibold">${s.staffName}</td>
+                        <td class="py-3 px-4 text-center"><span class="text-blue-600 font-bold text-xs"><i class="fa-solid fa-eye"></i></span></td>
+                    </tr>
+                `).join('');
+            },
+
+            openSaleDetail(id) {
+                const sale = state.sales.find(s => s.id === id);
+                if (!sale) return;
+                state.selectedSaleForModal = sale;
+                document.getElementById('sale-detail-title').textContent = `${sale.customer} (${sale.time})`;
+                document.getElementById('sale-detail-body').innerHTML = sale.items.map(it => `
+                    <div class="flex justify-between py-2 border-b border-slate-100 dark:border-slate-800 text-sm">
+                        <span class="font-bold">${it.name} <span class="text-slate-400">x${it.qty}</span></span>
+                        <span class="font-bold" dir="ltr">${formatMoney(it.price * it.qty)}</span>
+                    </div>
+                `).join('');
+                document.getElementById('sale-detail-total').textContent = formatMoney(sale.total);
+                document.getElementById('sale-detail-modal').classList.remove('hidden');
+            },
+
+            closeSaleDetail() {
+                document.getElementById('sale-detail-modal').classList.add('hidden');
+            },
+
+            reprintSelectedSale() {
+                if (state.selectedSaleForModal) this.printReceipt(state.selectedSaleForModal);
+            },
+
+            // Staff & Shifts
+            addStaffMember(e) {
+                e.preventDefault();
+                const name = document.getElementById('new-staff-name').value.trim();
+                const shiftId = document.getElementById('new-staff-shift').value;
+                state.staff.push({ id: 's-' + Date.now(), name, shiftId });
+                e.target.reset();
+                this.renderStaffCards();
+                syncToCloud();
+            },
+
+            addShift(e) {
+                e.preventDefault();
+                const name = document.getElementById('new-shift-name').value.trim();
+                const hours = document.getElementById('new-shift-hours').value.trim();
+                state.shifts.push({ id: 'sh-' + Date.now(), name, hours });
+                e.target.reset();
+                this.renderStaffCards();
+                syncToCloud();
+            },
+
+            setActiveStaff(id) {
+                state.activeStaffId = id;
+                this.renderStaffCards();
+                showToast(state.lang === 'ku' ? 'کاشێر گۆڕدرا' : 'Active cashier switched', 'info');
+            },
+
+            renderStaffCards() {
+                const shiftSel = document.getElementById('new-staff-shift');
+                shiftSel.innerHTML = state.shifts.map(sh => `<option value="${sh.id}">${sh.name}</option>`).join('');
+
+                const activeStaff = state.staff.find(s => s.id === state.activeStaffId) || state.staff[0];
+                document.getElementById('sidebar-active-staff').textContent = activeStaff?.name || '';
+
+                const todayStr = getNow().toISOString().split('T')[0];
+                const monthPrefix = todayStr.slice(0, 7);
+                const yearPrefix = todayStr.slice(0, 4);
+
+                document.getElementById('staff-cards-grid').innerHTML = state.staff.map(st => {
+                    const shift = state.shifts.find(sh => sh.id === st.shiftId) || { name: '-', hours: '-' };
+                    const staffSales = state.sales.filter(s => s.staffId === st.id);
+                    const daily = staffSales.filter(s => s.date === todayStr).reduce((a, b) => a + b.total, 0);
+                    const monthly = staffSales.filter(s => s.date.startsWith(monthPrefix)).reduce((a, b) => a + b.total, 0);
+                    const yearly = staffSales.filter(s => s.date.startsWith(yearPrefix)).reduce((a, b) => a + b.total, 0);
+                    const isActive = st.id === state.activeStaffId;
+
+                    return `
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border-2 ${isActive ? 'border-blue-600' : 'border-slate-200 dark:border-slate-800'}">
+                            <div class="flex items-center justify-between mb-3">
+                                <div>
+                                    <h4 class="font-extrabold text-lg">${st.name}</h4>
+                                    <p class="text-xs text-slate-500">${shift.name} • <span dir="ltr">${shift.hours}</span></p>
+                                </div>
+                                <button onclick="app.setActiveStaff('${st.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold ${isActive ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'}">
+                                    ${isActive ? (state.lang==='ku'?'چالاکە':'Active') : (state.lang==='ku'?'هەڵبژاردن':'Select')}
+                                </button>
+                            </div>
+                            <div class="grid grid-cols-3 gap-2 text-center bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl">
+                                <div><p class="text-[11px] text-slate-400">${state.lang==='ku'?'ڕۆژانە':'Day'}</p><p class="font-extrabold text-sm text-emerald-600" dir="ltr">${formatMoney(daily)}</p></div>
+                                <div><p class="text-[11px] text-slate-400">${state.lang==='ku'?'مانگانە':'Month'}</p><p class="font-extrabold text-sm text-blue-600" dir="ltr">${formatMoney(monthly)}</p></div>
+                                <div><p class="text-[11px] text-slate-400">${state.lang==='ku'?'ساڵانە':'Year'}</p><p class="font-extrabold text-sm text-indigo-600" dir="ltr">${formatMoney(yearly)}</p></div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            },
+
+            // Analytics (Admin Protected)
+            unlockAnalytics() {
+                const pin = document.getElementById('analytics-pin-input').value;
+                if (pin === state.adminPin) {
+                    state.analyticsUnlocked = true;
+                    document.getElementById('analytics-lock-screen').classList.add('hidden');
+                    document.getElementById('analytics-dashboard').classList.remove('hidden');
+                    this.renderAnalytics();
+                } else {
+                    showToast(state.lang === 'ku' ? 'وشەی نهێنی هەڵەیە!' : 'Wrong password!', 'error');
+                }
+            },
+
+            lockAnalytics() {
+                state.analyticsUnlocked = false;
+                document.getElementById('analytics-pin-input').value = '';
+                document.getElementById('analytics-lock-screen').classList.remove('hidden');
+                document.getElementById('analytics-dashboard').classList.add('hidden');
+            },
+
+            renderAnalytics() {
+                const picker = document.getElementById('analytics-date-picker');
+                if (!picker.value) picker.value = getNow().toISOString().split('T')[0];
+                const targetDate = picker.value;
+
+                const now = getNow();
+                const weekAgo = new Date(now);
+                weekAgo.setDate(now.getDate() - 7);
+                const monthPrefix = targetDate.slice(0, 7);
+                const yearPrefix = targetDate.slice(0, 4);
+
+                const todayRev = state.sales.filter(s => s.date === targetDate).reduce((a, b) => a + b.total, 0);
+                const weekRev = state.sales.filter(s => new Date(s.date) >= weekAgo).reduce((a, b) => a + b.total, 0);
+                const monthRev = state.sales.filter(s => s.date.startsWith(monthPrefix)).reduce((a, b) => a + b.total, 0);
+                const yearRev = state.sales.filter(s => s.date.startsWith(yearPrefix)).reduce((a, b) => a + b.total, 0);
+
+                document.getElementById('stat-rev-today').textContent = formatMoney(todayRev);
+                document.getElementById('stat-rev-week').textContent = formatMoney(weekRev);
+                document.getElementById('stat-rev-month').textContent = formatMoney(monthRev);
+                document.getElementById('stat-rev-year').textContent = formatMoney(yearRev);
+
+                // Hourly Sales Chart
+                const hourlyTotals = Array(24).fill(0);
+                state.sales.filter(s => s.date === targetDate).forEach(s => {
+                    const h = s.hour ?? parseInt((s.time || '00').split(':')[0]);
+                    if (h >= 0 && h < 24) hourlyTotals[h] += s.total;
+                });
+
+                const ctx = document.getElementById('hourly-sales-chart').getContext('2d');
+                if (chartInstance) chartInstance.destroy();
+                chartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: Array.from({ length: 24 }, (_, i) => `${i}:00`),
+                        datasets: [{
+                            label: `${state.lang==='ku'?'فرۆشتن':'Sales'} (${state.currency.symbol})`,
+                            data: hourlyTotals,
+                            backgroundColor: '#2563eb',
+                            borderRadius: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } }
+                    }
+                });
+            },
+
+            // Settings
+            renderSettings() {
+                const sel = document.getElementById('settings-currency-select');
+                sel.innerHTML = state.currencies.map(c => `<option value="${c.code}" ${c.code === state.currency.code ? 'selected' : ''}>${c.code} (${c.symbol})</option>`).join('');
+                document.getElementById('settings-time-offset').value = state.timeOffsetMinutes;
+            },
+
+            changeCurrency(code) {
+                const found = state.currencies.find(c => c.code === code);
+                if (found) {
+                    state.currency = found;
+                    renderAll();
+                    syncToCloud();
+                    showToast(`${found.code} (${found.symbol})`, 'success');
+                }
+            },
+
+            addNewCurrency(e) {
+                e.preventDefault();
+                const code = document.getElementById('new-curr-code').value.trim().toUpperCase();
+                const symbol = document.getElementById('new-curr-symbol').value.trim();
+                state.currencies.push({ code, symbol });
+                e.target.reset();
+                this.renderSettings();
+                syncToCloud();
+            },
+
+            saveTimeOffset() {
+                state.timeOffsetMinutes = parseInt(document.getElementById('settings-time-offset').value || 0);
+                syncToCloud();
+                showToast(state.lang === 'ku' ? 'کاتژمێر نوێکرایەوە' : 'Clock updated', 'success');
+            },
+
+            saveAdminPin() {
+                const newPin = document.getElementById('settings-new-pin').value.trim();
+                if (!newPin) return;
+                state.adminPin = newPin;
+                document.getElementById('settings-new-pin').value = '';
+                syncToCloud();
+                showToast(state.lang === 'ku' ? 'وشەی نهێنی گۆڕدرا' : 'Password updated', 'success');
+            },
+
+            // Auth Modal
+            openAuthModal() { document.getElementById('auth-modal').classList.remove('hidden'); },
+            closeAuthModal() { document.getElementById('auth-modal').classList.add('hidden'); },
+            async loginWithGoogle() {
+                if (!auth) { showToast('Firebase not configured in preview', 'info'); this.closeAuthModal(); return; }
+                try {
+                    await signInWithPopup(auth, new GoogleAuthProvider());
+                    this.closeAuthModal();
+                    showToast('Signed in with Google!', 'success');
+                } catch (e) { showToast(e.message, 'error'); }
+            },
+            async loginWithFacebook() {
+                if (!auth) { showToast('Firebase not configured in preview', 'info'); this.closeAuthModal(); return; }
+                try {
+                    await signInWithPopup(auth, new FacebookAuthProvider());
+                    this.closeAuthModal();
+                    showToast('Signed in with Facebook!', 'success');
+                } catch (e) { showToast(e.message, 'error'); }
+            }
+        };
+
+        // Render Quick Loose Items (£1, £2, £3, £4)
+        function renderQuickLooseButtons() {
+            const amounts = [1, 2, 3, 4];
+            const grid = document.getElementById('quick-loose-grid');
+            grid.innerHTML = amounts.map(amt => {
+                const label = state.lang === 'ku' ? `بابەتی ${amt} ${state.currency.symbol}` : `${state.currency.symbol}${amt} Item`;
+                return `
+                    <button onclick="app.addLooseItem(${amt}, '${label}')"
+                        class="py-4 px-3 rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-50 hover:from-blue-600 hover:to-indigo-600 dark:from-slate-800 dark:to-slate-800 dark:hover:from-blue-600 dark:hover:to-indigo-600 border border-blue-200 dark:border-slate-700 hover:text-white font-extrabold text-lg transition shadow-sm flex flex-col items-center justify-center gap-1">
+                        <span dir="ltr">${state.currency.symbol}${amt}.00</span>
+                        <span class="text-[11px] font-semibold opacity-75">${state.lang==='ku'?'بابەتی فەل':'Loose Item'}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        // Render All Views
+        function renderAll() {
+            renderQuickLooseButtons();
+            window.app.renderCart();
+            window.app.renderProductsTable();
+            window.app.renderWarehouse();
+            window.app.renderSalesHistory();
+            window.app.renderStaffCards();
+            window.app.renderSettings();
+            if (state.analyticsUnlocked) window.app.renderAnalytics();
+        }
+
+        // Live Clock Loop
+        setInterval(() => {
+            const now = getNow();
+            document.getElementById('live-clock').textContent = now.toTimeString().slice(0, 8);
+        }, 1000);
+
+        // Startup
+        window.onload = () => {
+            renderAll();
+            initFirebase();
+        };
+    </script>
+</body>
+</html>
